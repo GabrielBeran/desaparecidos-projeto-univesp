@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Base de Pessoas Desaparecidas</title>
+
+<!-- PapaParse: leitor de CSV robusto, lida com JSON embutido em celulas -->
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+<style>
+:root {
+  --bg: #f5f5f7;
+  --card: #ffffff;
+  --border: #d6d6db;
+  --text: #1a1a1a;
+  --muted: #6b6b73;
+  --accent: #2563eb;
+  --accent-hover: #1e40af;
+  --warning: #b54708;
+  --success: #047857;
+  --shadow: 0 1px 2px rgba(0,0,0,0.04), 0 2px 8px rgba(0,0,0,0.06);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 0;
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 14px; line-height: 1.5;
+}
+header {
+  background: white; border-bottom: 1px solid var(--border);
+  padding: 14px 20px; position: sticky; top: 0; z-index: 10;
+  box-shadow: var(--shadow);
+}
+header h1 {
+  margin: 0; font-size: 18px; font-weight: 600;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+header h1 small {
+  font-weight: 400; color: var(--muted); font-size: 13px;
+}
+main { max-width: 1400px; margin: 0 auto; padding: 20px; }
+
+.filtros {
+  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  padding: 16px; margin-bottom: 20px; box-shadow: var(--shadow);
+}
+.filtros-grid {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.filtros label {
+  display: block; font-size: 12px; color: var(--muted);
+  margin-bottom: 4px; font-weight: 500;
+}
+.filtros input, .filtros select {
+  width: 100%; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 6px;
+  font-size: 14px; background: white; font-family: inherit;
+}
+.filtros input:focus, .filtros select:focus {
+  outline: none; border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+.filtros-acoes {
+  margin-top: 14px; display: flex; gap: 8px; align-items: center;
+  flex-wrap: wrap;
+}
+.btn {
+  padding: 8px 14px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border); background: white;
+  font-size: 13px; font-weight: 500; color: var(--text);
+  font-family: inherit;
+  transition: background 0.1s;
+}
+.btn:hover { background: #f0f0f3; }
+.btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+.btn-primary:hover { background: var(--accent-hover); }
+#resumo { color: var(--muted); margin-left: auto; font-size: 13px; }
+
+.grid {
+  display: grid; gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+.card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  overflow: hidden; cursor: pointer;
+  transition: transform 0.1s, box-shadow 0.1s;
+  box-shadow: var(--shadow);
+}
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+.card-foto {
+  position: relative; aspect-ratio: 1; overflow: hidden; background: #e5e5ea;
+}
+.card-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card-foto-placeholder {
+  display: flex; align-items: center; justify-content: center;
+  height: 100%; color: var(--muted); font-size: 48px; font-weight: 300;
+}
+.card-info { padding: 10px 12px; }
+.card-nome {
+  margin: 0 0 4px; font-weight: 600; font-size: 14px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.card-meta {
+  margin: 0; color: var(--muted); font-size: 12px;
+  display: flex; flex-wrap: wrap; gap: 4px;
+}
+.card-meta span:not(:last-child)::after { content: ' •'; margin-left: 4px; }
+.card-badges {
+  display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px;
+}
+.badge {
+  display: inline-block; padding: 2px 6px; border-radius: 4px;
+  font-size: 10px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.badge-uf { background: #eff6ff; color: var(--accent); }
+.badge-fonte { background: #f3f4f6; color: var(--muted); }
+.badge-localizado { background: #d1fae5; color: var(--success); }
+
+.paginacao {
+  display: flex; gap: 4px; justify-content: center; margin-top: 24px;
+  flex-wrap: wrap;
+}
+.paginacao button {
+  min-width: 36px; height: 36px; border-radius: 6px;
+  border: 1px solid var(--border); background: white; cursor: pointer;
+  font-size: 13px; font-weight: 500; padding: 0 10px;
+  font-family: inherit;
+}
+.paginacao button:hover:not(:disabled) { background: #f0f0f3; }
+.paginacao button:disabled { color: var(--muted); cursor: not-allowed; }
+.paginacao .pag-atual {
+  background: var(--accent); color: white; border-color: var(--accent);
+}
+.pag-elipse { padding: 0 6px; color: var(--muted); align-self: center; }
+
+.sem-resultados {
+  grid-column: 1 / -1; padding: 60px 20px; text-align: center;
+  color: var(--muted); font-size: 15px;
+}
+
+.modal {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+  display: flex; align-items: flex-start; justify-content: center;
+  z-index: 100; padding: 20px; overflow-y: auto;
+  animation: fadeIn 0.15s;
+}
+.modal.hidden { display: none; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.modal-content {
+  background: white; border-radius: 12px; max-width: 700px; width: 100%;
+  padding: 24px; position: relative; box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+  margin: auto;
+}
+.modal-close {
+  position: absolute; top: 12px; right: 12px;
+  width: 32px; height: 32px; border: none; background: transparent;
+  font-size: 24px; cursor: pointer; color: var(--muted);
+  border-radius: 6px; line-height: 1;
+}
+.modal-close:hover { background: #f0f0f3; }
+.modal-cabecalho {
+  display: flex; gap: 20px; margin-bottom: 20px; flex-wrap: wrap;
+}
+.modal-foto-wrap { width: 200px; flex-shrink: 0; }
+.modal-foto-wrap img { width: 100%; border-radius: 8px; display: block; }
+.modal-foto-placeholder {
+  width: 200px; height: 200px; background: #e5e5ea; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--muted); font-size: 14px;
+}
+.modal-titulo h2 { margin: 0 0 8px; font-size: 22px; font-weight: 600; }
+.modal-titulo p { margin: 4px 0; }
+.modal-titulo a {
+  color: var(--accent); text-decoration: none; font-size: 13px;
+}
+.modal-titulo a:hover { text-decoration: underline; }
+.modal-secao {
+  font-size: 12px; font-weight: 600; margin: 20px 0 8px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.5px;
+}
+.modal-campos {
+  display: grid; grid-template-columns: 180px 1fr; gap: 8px 16px;
+  margin: 0; font-size: 13px;
+}
+.modal-campos dt { color: var(--muted); font-weight: 500; }
+.modal-campos dd { margin: 0; word-break: break-word; }
+
+.loading-overlay {
+  position: fixed; inset: 0; background: rgba(255,255,255,0.95);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 200; color: var(--muted); font-size: 16px;
+  flex-direction: column; gap: 12px;
+  padding: 20px; text-align: center;
+}
+.loading-overlay .spinner {
+  width: 32px; height: 32px; border: 3px solid var(--border);
+  border-top-color: var(--accent); border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-overlay.error { color: var(--warning); }
+.loading-overlay.error .spinner { display: none; }
+.loading-overlay code {
+  background: #f0f0f3; padding: 2px 6px; border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  main { padding: 12px; }
+  .modal-cabecalho { flex-direction: column; align-items: center; text-align: center; }
+  .modal-foto-wrap { width: 160px; }
+  .modal-campos { grid-template-columns: 1fr; gap: 2px 0; }
+  .modal-campos dt {
+    margin-top: 10px; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>
+    Base de Pessoas Desaparecidas
+    <small id="resumoTotal"></small>
+  </h1>
+</header>
+
+<main>
+  <div class="filtros">
+    <div class="filtros-grid">
+      <div>
+        <label for="f_busca">Busca por nome</label>
+        <input id="f_busca" type="text" placeholder="digite parte do nome...">
+      </div>
+      <div>
+        <label for="f_uf">UF</label>
+        <select id="f_uf"></select>
+      </div>
+      <div>
+        <label for="f_pais">País</label>
+        <select id="f_pais"></select>
+      </div>
+      <div>
+        <label for="f_sexo">Sexo</label>
+        <select id="f_sexo"></select>
+      </div>
+      <div>
+        <label for="f_fonte">Fonte</label>
+        <select id="f_fonte"></select>
+      </div>
+      <div>
+        <label for="f_status">Status</label>
+        <select id="f_status"></select>
+      </div>
+      <div>
+        <label for="f_foto">Foto</label>
+        <select id="f_foto">
+          <option value="">Todas</option>
+          <option value="sim">Com foto</option>
+          <option value="nao">Sem foto</option>
+        </select>
+      </div>
+      <div>
+        <label for="f_idade_min">Idade mín</label>
+        <input id="f_idade_min" type="number" min="0" max="120">
+      </div>
+      <div>
+        <label for="f_idade_max">Idade máx</label>
+        <input id="f_idade_max" type="number" min="0" max="120">
+      </div>
+      <div>
+        <label for="f_data_min">Desap. desde</label>
+        <input id="f_data_min" type="date">
+      </div>
+      <div>
+        <label for="f_data_max">Desap. até</label>
+        <input id="f_data_max" type="date">
+      </div>
+    </div>
+    <div class="filtros-acoes">
+      <button class="btn" onclick="limparFiltros()">Limpar filtros</button>
+      <button class="btn" onclick="exportarCSV()">Exportar CSV</button>
+      <button class="btn" onclick="recarregar()">Atualizar</button>
+      <span id="resumo">Carregando...</span>
+    </div>
+  </div>
+
+  <div id="grid" class="grid"></div>
+  <div id="paginacao" class="paginacao"></div>
+</main>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-content">
+    <button class="modal-close" onclick="fecharModal()" aria-label="Fechar">×</button>
+    <div id="modalCorpo"></div>
+  </div>
+</div>
+
+<div id="loading" class="loading-overlay">
+  <div class="spinner"></div>
+  <div id="loadingMsg">Carregando dados da planilha...</div>
+</div>
+
+<script>
+// ============================================================================
+// CONFIGURACAO -- EDITE AQUI
+// ============================================================================
+//
+// 1. Na sua planilha do Google Sheets:
+//    Arquivo > Compartilhar > Publicar na web
+//    Aba: a aba com os dados (geralmente "Pagina1" / "Sheet1")
+//    Tipo: Valores separados por virgula (.csv)
+//    Clica em "Publicar"
+//    Copia a URL gerada (algo como https://docs.google.com/spreadsheets/d/e/.../pub?...&output=csv)
+//
+// 2. Cola a URL aqui dentro das aspas:
+//
+const CONFIG = {
+  CSV_URL: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR_ewRO5TqD0lEf4h3dPdrfJmwo1mKTOBUteBQfJuLqqtjBvGP_GygKdpVYjH5nk8zzEnJT8AamZouc/pub?gid=0&single=true&output=csv',
+};
+// ============================================================================
+
+
+// ============================================================================
+// Estado e constantes internas
+// ============================================================================
+const ITEMS_POR_PAGINA = 24;
+let pessoas = [];
+let resultados = [];
+let paginaAtual = 1;
+let fontes = [];
+
+const CAMPOS_MODAL = [
+  ['idade_no_desaparecimento', 'Idade no desaparecimento'],
+  ['idade_atual',              'Idade atual'],
+  ['data_nascimento',          'Data de nascimento'],
+  ['data_desaparecimento',     'Data do desaparecimento'],
+  ['sexo',                     'Sexo'],
+  ['etnia',                    'Etnia'],
+  ['cor_cabelos',              'Cor dos cabelos'],
+  ['olhos',                    'Cor dos olhos'],
+  ['altura',                   'Altura'],
+  ['peso',                     'Peso'],
+  ['vestimenta',               'Vestimenta'],
+  ['marcas_distintivas',       'Marcas distintivas'],
+  ['municipio',                'Município'],
+  ['uf',                       'UF'],
+  ['pais',                     'País'],
+  ['status',                   'Status'],
+  ['fonte',                    'Fonte'],
+  ['fonte_slug',               'Identificador da fonte'],
+  ['id',                       'ID interno'],
+];
+
+
+// ============================================================================
+// Init
+// ============================================================================
+window.addEventListener('DOMContentLoaded', () => {
+  if (!CONFIG.CSV_URL || CONFIG.CSV_URL === 'COLE_AQUI_A_URL_DO_CSV_PUBLICADO') {
+    mostraLoadingErro(
+      'CSV_URL nao configurada. Edite o arquivo index.html e cole a URL '
+      + 'do CSV publicado no inicio do <script> (variavel CONFIG.CSV_URL).'
+    );
+    return;
+  }
+  carregar();
+  document.querySelectorAll('.filtros input, .filtros select').forEach(el => {
+    const ev = (el.tagName === 'SELECT' || el.type === 'date' || el.type === 'number')
+      ? 'change' : 'input';
+    el.addEventListener(ev, filtrar);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') fecharModal();
+  });
+  document.getElementById('modal').addEventListener('click', e => {
+    if (e.target.id === 'modal') fecharModal();
+  });
+});
+
+
+// ============================================================================
+// Carregamento: fetch CSV -> parse -> processarLinhas
+// ============================================================================
+async function carregar() {
+  mostraLoading('Carregando dados da planilha (pode levar alguns segundos)...');
+  try {
+    // Cachebust: forca buscar versao fresca; planilhas publicadas tem cache de
+    // ~5 min. O parametro extra contorna isso.
+    const sep = CONFIG.CSV_URL.includes('?') ? '&' : '?';
+    const url = CONFIG.CSV_URL + sep + '_=' + Date.now();
+
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error('Falha ao buscar CSV (HTTP ' + res.status + '). '
+                      + 'Confere se a URL esta correta e se a planilha foi publicada.');
+    }
+    const texto = await res.text();
+
+    if (texto.length < 50 || texto.startsWith('<')) {
+      throw new Error('Resposta nao parece ser CSV. A planilha foi publicada como CSV?');
+    }
+
+    mostraLoading('Processando ' + (texto.length / 1024 / 1024).toFixed(1) + ' MB de dados...');
+
+    // Parse CSV com PapaParse. header:true usa a primeira linha como nomes
+    // de coluna; skipEmptyLines descarta linhas em branco.
+    const parsed = Papa.parse(texto, {
+      header: true,
+      skipEmptyLines: true,
+      transformHeader: h => String(h).trim(),
+    });
+
+    if (parsed.errors && parsed.errors.length > 0) {
+      console.warn('Avisos do parser:', parsed.errors.slice(0, 5));
+    }
+
+    const dados = processarLinhas(parsed.data);
+    onDadosCarregados(dados);
+
+  } catch (err) {
+    onErro(err);
+  }
+}
+
+/**
+ * Recebe um array de objetos { campo: string }, devolve
+ * { pessoas: [...], fontes: [...], gerado_em }.
+ *
+ * - Strings vazias viram null
+ * - idade_no_desaparecimento e idade_atual viram number quando aplicavel
+ * - extras: se for JSON valido, vira objeto
+ * - imagem_drive_id: se estiver dentro de extras, sobe pro topo
+ * - data_desaparecimento e data_nascimento: normalizam pra YYYY-MM-DD
+ */
+function processarLinhas(linhas) {
+  const lista = [];
+  for (const row of linhas) {
+    // Limpa strings, converte vazios em null
+    for (const k in row) {
+      if (typeof row[k] === 'string') {
+        const t = row[k].trim();
+        row[k] = (t === '') ? null : t;
+      }
+    }
+
+    // Coercao de numeros (idades)
+    for (const k of ['idade_no_desaparecimento', 'idade_atual']) {
+      if (typeof row[k] === 'string') {
+        const n = Number(row[k].replace(',', '.'));
+        if (!isNaN(n)) row[k] = n;
+      }
+    }
+
+    // Tenta parsear extras como JSON
+    if (typeof row.extras === 'string' && row.extras.length > 0
+        && (row.extras.startsWith('{') || row.extras.startsWith('['))) {
+      try {
+        row.extras = JSON.parse(row.extras);
+      } catch (e) { /* mantem string */ }
+    }
+
+    // Sobe imagem_drive_id de dentro de extras pro topo
+    if (!row.imagem_drive_id && row.extras && typeof row.extras === 'object'
+        && row.extras.imagem_drive_id) {
+      row.imagem_drive_id = row.extras.imagem_drive_id;
+    }
+
+    // Normaliza datas pra ISO (YYYY-MM-DD)
+    if (typeof row.data_desaparecimento === 'string') {
+      row.data_desaparecimento = normalizarData(row.data_desaparecimento);
+    }
+    if (typeof row.data_nascimento === 'string') {
+      row.data_nascimento = normalizarData(row.data_nascimento);
+    }
+
+    if (row.nome) lista.push(row);
+  }
+
+  // Resumo por fonte
+  const fontesMap = {};
+  for (const p of lista) {
+    const slug = p.fonte_slug || 'sem_fonte';
+    const rotulo = p.fonte || slug;
+    if (!fontesMap[slug]) fontesMap[slug] = { slug: slug, rotulo: rotulo, total: 0 };
+    fontesMap[slug].total++;
+  }
+  const fontesArr = Object.values(fontesMap).sort((a, b) => b.total - a.total);
+
+  return { pessoas: lista, fontes: fontesArr, gerado_em: new Date().toISOString() };
+}
+
+/**
+ * Aceita "YYYY-MM-DD", "DD/MM/YYYY", "D/M/YYYY" e variantes, devolve "YYYY-MM-DD".
+ */
+function normalizarData(s) {
+  if (!s) return null;
+  s = String(s).trim();
+  // ISO ja: pega so a parte da data
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return iso[1] + '-' + iso[2] + '-' + iso[3];
+  // DD/MM/YYYY ou D/M/YYYY
+  const br = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (br) {
+    const d = br[1].padStart(2, '0');
+    const m = br[2].padStart(2, '0');
+    return br[3] + '-' + m + '-' + d;
+  }
+  return s; // mantem como esta se nao reconhecer
+}
+
+function onDadosCarregados(res) {
+  pessoas = (res && res.pessoas) || [];
+  fontes = (res && res.fontes) || [];
+  escondeLoading();
+  document.getElementById('resumoTotal').textContent =
+    `${pessoas.length.toLocaleString('pt-BR')} registros • ${fontes.length} fonte(s)`;
+  preencherSelects();
+  filtrar();
+}
+
+function onErro(err) {
+  const msg = (err && err.message) || String(err);
+  mostraLoadingErro('Erro ao carregar dados: ' + msg);
+  console.error(err);
+}
+
+function mostraLoading(msg) {
+  const ov = document.getElementById('loading');
+  ov.classList.remove('error');
+  ov.style.display = 'flex';
+  document.getElementById('loadingMsg').textContent = msg;
+}
+function mostraLoadingErro(msg) {
+  const ov = document.getElementById('loading');
+  ov.classList.add('error');
+  ov.style.display = 'flex';
+  document.getElementById('loadingMsg').textContent = msg;
+}
+function escondeLoading() {
+  document.getElementById('loading').style.display = 'none';
+}
+
+
+// ============================================================================
+// Preenchimento de filtros
+// ============================================================================
+function preencherSelects() {
+  const ufs    = unicos('uf').sort();
+  const paises = unicos('pais').sort();
+  const sexos  = unicos('sexo').sort();
+  const status = unicos('status').sort();
+
+  encherSelectSimples('f_uf',    ufs,    'Todas UFs');
+  encherSelectSimples('f_pais',  paises, 'Todos países');
+  encherSelectSimples('f_sexo',  sexos,  'Todos');
+  encherSelectSimples('f_status',status, 'Todos status');
+
+  const fonteSel = document.getElementById('f_fonte');
+  fonteSel.innerHTML =
+    '<option value="">Todas as fontes</option>' +
+    fontes.map(f =>
+      `<option value="${escapeAttr(f.slug)}">${escapeHtml(f.rotulo)} (${f.total})</option>`
+    ).join('');
+}
+
+function unicos(campo) {
+  const s = new Set();
+  for (const p of pessoas) {
+    const v = p[campo];
+    if (v != null && v !== '') s.add(String(v));
+  }
+  return [...s];
+}
+
+function encherSelectSimples(id, valores, labelPadrao) {
+  const el = document.getElementById(id);
+  el.innerHTML =
+    `<option value="">${escapeHtml(labelPadrao)}</option>` +
+    valores.map(v =>
+      `<option value="${escapeAttr(v)}">${escapeHtml(v)}</option>`
+    ).join('');
+}
+
+
+// ============================================================================
+// Filtragem + ordenacao
+// ============================================================================
+function filtrar() {
+  const f = {
+    busca:    (document.getElementById('f_busca').value || '').trim().toLowerCase(),
+    uf:       document.getElementById('f_uf').value,
+    pais:     document.getElementById('f_pais').value,
+    sexo:     document.getElementById('f_sexo').value,
+    fonte:    document.getElementById('f_fonte').value,
+    status:   document.getElementById('f_status').value,
+    comFoto:  document.getElementById('f_foto').value,
+    idadeMin: parseIntOuNull(document.getElementById('f_idade_min').value),
+    idadeMax: parseIntOuNull(document.getElementById('f_idade_max').value),
+    dataMin:  document.getElementById('f_data_min').value,
+    dataMax:  document.getElementById('f_data_max').value,
+  };
+
+  resultados = pessoas.filter(p => {
+    if (f.busca && !(String(p.nome || '').toLowerCase().includes(f.busca))) return false;
+    if (f.uf      && p.uf       !== f.uf) return false;
+    if (f.pais    && p.pais     !== f.pais) return false;
+    if (f.sexo    && p.sexo     !== f.sexo) return false;
+    if (f.fonte   && p.fonte_slug !== f.fonte) return false;
+    if (f.status  && p.status   !== f.status) return false;
+
+    const temFoto = !!(p.imagem_drive_id || ehUrlValida(p.url_imagem));
+    if (f.comFoto === 'sim' && !temFoto) return false;
+    if (f.comFoto === 'nao' &&  temFoto) return false;
+
+    const idade = p.idade_no_desaparecimento != null
+                  ? p.idade_no_desaparecimento
+                  : p.idade_atual;
+    if (f.idadeMin != null && (idade == null || idade < f.idadeMin)) return false;
+    if (f.idadeMax != null && (idade == null || idade > f.idadeMax)) return false;
+
+    if (f.dataMin && (!p.data_desaparecimento || p.data_desaparecimento < f.dataMin)) return false;
+    if (f.dataMax && (!p.data_desaparecimento || p.data_desaparecimento > f.dataMax)) return false;
+
+    return true;
+  });
+
+  resultados.sort((a, b) => {
+    const da = a.data_desaparecimento || '';
+    const db = b.data_desaparecimento || '';
+    if (da !== db) return db.localeCompare(da);
+    return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+  });
+
+  paginaAtual = 1;
+  document.getElementById('resumo').textContent =
+    `${resultados.length.toLocaleString('pt-BR')} resultado(s)`;
+  renderiza();
+}
+
+function parseIntOuNull(s) {
+  const n = parseInt(s, 10);
+  return isNaN(n) ? null : n;
+}
+
+
+// ============================================================================
+// Renderizacao do grid
+// ============================================================================
+function renderiza() {
+  const grid = document.getElementById('grid');
+  if (resultados.length === 0) {
+    grid.innerHTML = '<div class="sem-resultados">Nenhum resultado com esses filtros.</div>';
+    document.getElementById('paginacao').innerHTML = '';
+    return;
+  }
+
+  const inicio = (paginaAtual - 1) * ITEMS_POR_PAGINA;
+  const pageItems = resultados.slice(inicio, inicio + ITEMS_POR_PAGINA);
+
+  grid.innerHTML = pageItems.map((p, i) => {
+    const fotoUrl = buildFotoUrl(p);
+    const fotoHtml = fotoUrl
+      ? `<img src="${escapeAttr(fotoUrl)}" alt="" loading="lazy"
+              onerror="this.outerHTML='<div class=\\'card-foto-placeholder\\'>?</div>'">`
+      : `<div class="card-foto-placeholder">?</div>`;
+    const idadeTxt = p.idade_no_desaparecimento != null
+                     ? p.idade_no_desaparecimento
+                     : p.idade_atual;
+    return `
+      <div class="card" data-i="${inicio + i}" onclick="abrirModal(${inicio + i})">
+        <div class="card-foto">${fotoHtml}</div>
+        <div class="card-info">
+          <p class="card-nome">${escapeHtml(p.nome || '(sem nome)')}</p>
+          <p class="card-meta">
+            ${idadeTxt != null ? `<span>${idadeTxt} anos</span>` : ''}
+            ${p.municipio ? `<span>${escapeHtml(p.municipio)}</span>` : ''}
+            ${p.data_desaparecimento ? `<span>Desap. ${formatarData(p.data_desaparecimento)}</span>` : ''}
+          </p>
+          <div class="card-badges">
+            ${p.uf ? `<span class="badge badge-uf">${escapeHtml(p.uf)}</span>` : ''}
+            ${p.status === 'localizado' ? `<span class="badge badge-localizado">localizado</span>` : ''}
+            ${p.fonte_slug ? `<span class="badge badge-fonte">${escapeHtml(p.fonte_slug)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  renderPaginacao();
+}
+
+function renderPaginacao() {
+  const total = Math.ceil(resultados.length / ITEMS_POR_PAGINA);
+  const cont = document.getElementById('paginacao');
+  if (total <= 1) { cont.innerHTML = ''; return; }
+
+  const itens = [];
+  itens.push(paginaAtual > 1
+    ? `<button onclick="irPagina(${paginaAtual - 1})">«</button>`
+    : `<button disabled>«</button>`);
+
+  for (const p of calcularPaginas(paginaAtual, total)) {
+    if (p === '...') {
+      itens.push('<span class="pag-elipse">...</span>');
+    } else {
+      itens.push(p === paginaAtual
+        ? `<button class="pag-atual">${p}</button>`
+        : `<button onclick="irPagina(${p})">${p}</button>`);
+    }
+  }
+
+  itens.push(paginaAtual < total
+    ? `<button onclick="irPagina(${paginaAtual + 1})">»</button>`
+    : `<button disabled>»</button>`);
+
+  cont.innerHTML = itens.join('');
+}
+
+function calcularPaginas(atual, total) {
+  if (total <= 7) return Array.from({length: total}, (_, i) => i + 1);
+  if (atual <= 4) return [1, 2, 3, 4, 5, '...', total];
+  if (atual >= total - 3) return [1, '...', total - 4, total - 3, total - 2, total - 1, total];
+  return [1, '...', atual - 1, atual, atual + 1, '...', total];
+}
+
+function irPagina(p) {
+  paginaAtual = p;
+  renderiza();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+
+// ============================================================================
+// Modal
+// ============================================================================
+function abrirModal(idx) {
+  const p = resultados[idx];
+  if (!p) return;
+
+  const fotoUrl = buildFotoUrl(p, 800);
+  const fotoHtml = fotoUrl
+    ? `<img src="${escapeAttr(fotoUrl)}" alt=""
+            onerror="this.outerHTML='<div class=\\'modal-foto-placeholder\\'>(sem foto)</div>'">`
+    : `<div class="modal-foto-placeholder">(sem foto)</div>`;
+
+  const linhas = CAMPOS_MODAL
+    .filter(([k]) => p[k] != null && p[k] !== '')
+    .map(([k, label]) => {
+      let val = p[k];
+      if (k.startsWith('data_')) val = formatarData(val);
+      return `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(String(val))}</dd>`;
+    }).join('');
+
+  let extrasHtml = '';
+  if (p.extras && typeof p.extras === 'object' && !Array.isArray(p.extras)) {
+    const linhasExtra = Object.entries(p.extras)
+      .filter(([k, v]) => k !== 'imagem_drive_id' && v != null && v !== '')
+      .map(([k, v]) => {
+        const valStr = typeof v === 'object' ? JSON.stringify(v) : String(v);
+        return `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(valStr)}</dd>`;
+      }).join('');
+    if (linhasExtra) {
+      extrasHtml = `<h3 class="modal-secao">Campos extras</h3>
+                    <dl class="modal-campos">${linhasExtra}</dl>`;
+    }
+  } else if (typeof p.extras === 'string' && p.extras.trim()) {
+    extrasHtml = `<h3 class="modal-secao">Campos extras</h3>
+                  <dl class="modal-campos"><dt>extras</dt><dd>${escapeHtml(p.extras)}</dd></dl>`;
+  }
+
+  const linkOriginal = p.url_pagina && ehUrlValida(p.url_pagina)
+    ? `<p><a href="${escapeAttr(p.url_pagina)}" target="_blank" rel="noopener">Ver página original ↗</a></p>`
+    : '';
+
+  document.getElementById('modalCorpo').innerHTML = `
+    <div class="modal-cabecalho">
+      <div class="modal-foto-wrap">${fotoHtml}</div>
+      <div class="modal-titulo">
+        <h2>${escapeHtml(p.nome || '(sem nome)')}</h2>
+        ${p.status === 'localizado' ? '<span class="badge badge-localizado">Localizado</span>' : ''}
+        ${linkOriginal}
+      </div>
+    </div>
+    <h3 class="modal-secao">Dados</h3>
+    <dl class="modal-campos">${linhas}</dl>
+    ${extrasHtml}
+  `;
+
+  document.getElementById('modal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function fecharModal() {
+  document.getElementById('modal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+
+// ============================================================================
+// Acoes
+// ============================================================================
+function limparFiltros() {
+  document.querySelectorAll('.filtros input, .filtros select').forEach(el => {
+    if (el.tagName === 'SELECT') el.selectedIndex = 0;
+    else el.value = '';
+  });
+  filtrar();
+}
+
+function recarregar() {
+  pessoas = []; resultados = []; fontes = [];
+  document.getElementById('grid').innerHTML = '';
+  document.getElementById('resumo').textContent = '';
+  carregar();
+}
+
+function exportarCSV() {
+  if (!resultados.length) { alert('Nada pra exportar.'); return; }
+  const colunas = Object.keys(resultados[0]);
+  const linhas = [colunas.map(escapeCSV).join(',')];
+  for (const p of resultados) {
+    linhas.push(colunas.map(c => escapeCSV(p[c])).join(','));
+  }
+  const csv = linhas.join('\n');
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `desaparecidos_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function escapeCSV(v) {
+  if (v == null) return '';
+  let s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+
+// ============================================================================
+// URL da foto: prioridade imagem_drive_id > url_imagem
+// ============================================================================
+function buildFotoUrl(p, largura) {
+  largura = largura || 400;
+  if (p.imagem_drive_id) {
+    return 'https://drive.google.com/thumbnail?id='
+           + encodeURIComponent(p.imagem_drive_id)
+           + '&sz=w' + largura;
+  }
+  if (ehUrlValida(p.url_imagem)) return p.url_imagem;
+  return '';
+}
+
+function ehUrlValida(u) {
+  return typeof u === 'string' && /^https?:\/\//.test(u);
+}
+
+
+// ============================================================================
+// Helpers de texto
+// ============================================================================
+function formatarData(iso) {
+  if (!iso) return '';
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+function escapeAttr(s) {
+  return escapeHtml(s).replace(/"/g, '&quot;');
+}
+</script>
+</body>
+</html>
